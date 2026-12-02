@@ -1,0 +1,792 @@
+{
+  "entities": {
+    "Entreprise": {
+      "title": "Entreprise",
+      "description": "Configuration racine de l'entreprise JLK Services.",
+      "type": "object",
+      "properties": {
+        "nom": { "type": "string", "maxLength": 120 },
+        "ceoEmail": { "type": "string", "maxLength": 160 },
+        "telephones": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nom", "ceoEmail", "telephones", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil d'autorisation RBAC d'un utilisateur connecté (CEO ou Gérant lié à un POS unique).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["CEO", "GERANT"] },
+        "posId": { "type": "string", "maxLength": 64 },
+        "typeActivite": { "type": "string", "enum": ["ALL", "JLK-MULTI", "MULTI", "JLK SALON", "JLK HABILLEMENT"] },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "posId", "typeActivite", "displayName", "createdAt", "updatedAt"]
+    },
+    "PointDeVente": {
+      "title": "PointDeVente",
+      "description": "Point de vente isolé unifié de JLK Services (Salon Homme & Enfant + Habillement).",
+      "type": "object",
+      "properties": {
+        "posId": { "type": "string", "maxLength": 64, "pattern": "^[A-Z0-9\\-]+$" },
+        "nom": { "type": "string", "maxLength": 120 },
+        "typeActivite": { "type": "string", "enum": ["JLK-MULTI", "MULTI", "JLK SALON", "JLK HABILLEMENT"] },
+        "type": { "type": "string", "enum": ["MULTI", "SALON", "HABILLEMENT"] },
+        "adresse": { "type": "string", "maxLength": 250 },
+        "reference": { "type": "string", "maxLength": 64, "pattern": "^[A-Z0-9\\-]+$" },
+        "telephone": { "type": "string", "maxLength": 40 },
+        "photoUrl": { "type": "string", "maxLength": 2000 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "gpsAccuracy": { "type": "number" },
+        "googleMapsUrl": { "type": "string", "maxLength": 500 },
+        "gerantUsername": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gerantEmail": { "type": "string", "maxLength": 160 },
+        "actif": { "type": "boolean" },
+        "catalogueConfigured": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "posId",
+        "nom",
+        "typeActivite",
+        "adresse",
+        "reference",
+        "telephone",
+        "gerantUsername",
+        "actif",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PosCredentials": {
+      "title": "PosCredentials",
+      "description": "Empreinte cryptographique isolée des identifiants du Gérant (Split Collection).",
+      "type": "object",
+      "properties": {
+        "posId": { "type": "string", "maxLength": 64, "pattern": "^[A-Z0-9\\-]+$" },
+        "gerantUsername": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "passwordHash": { "type": "string", "maxLength": 256 },
+        "salt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["posId", "gerantUsername", "passwordHash", "salt", "updatedAt"]
+    },
+    "CatalogueArticle": {
+      "title": "CatalogueArticle",
+      "description": "Article ou prestation du catalogue maître géré uniquement par le CEO.",
+      "type": "object",
+      "properties": {
+        "articleId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nom": { "type": "string", "maxLength": 140 },
+        "categorie": { "type": "string", "maxLength": 80 },
+        "typeActivite": { "type": "string", "enum": ["JLK-MULTI", "MULTI", "JLK SALON", "JLK HABILLEMENT"] },
+        "prixVente": { "type": "number" },
+        "seuilAlerte": { "type": "number" },
+        "unite": { "type": "string", "maxLength": 32 },
+        "isService": { "type": "boolean" },
+        "actif": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "articleId",
+        "nom",
+        "categorie",
+        "typeActivite",
+        "prixVente",
+        "seuilAlerte",
+        "unite",
+        "isService",
+        "actif",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ArticleVariantPOS": {
+      "title": "ArticleVariantPOS",
+      "description": "Article libre par POS avec matrice de variantes (marque, taille, couleur, prix, stock).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "posId": { "type": "string", "maxLength": 64, "pattern": "^[A-Z0-9\\-]+$" },
+        "nomArticleLibre": { "type": "string", "maxLength": 140 },
+        "categorie": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 400 },
+        "photoPrincipaleUrl": { "type": "string", "maxLength": 2000 },
+        "variants": { "type": "array" },
+        "stockTotalInitial": { "type": "number" },
+        "stockTotalRestant": { "type": "number" },
+        "seuilAlerte": { "type": "number" },
+        "actif": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "gerantEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "posId",
+        "nomArticleLibre",
+        "categorie",
+        "variants",
+        "stockTotalInitial",
+        "stockTotalRestant",
+        "actif",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ServiceTarifaire": {
+      "title": "ServiceTarifaire",
+      "description": "Grille tarifaire de prestation Salon configurée par le CEO pour un POS.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "posId": { "type": "string", "maxLength": 64, "pattern": "^[A-Z0-9\\-]+$" },
+        "categorie": { "type": "string", "enum": ["HOMME/MASCULIN", "ENFANTS/JUNIOR", "LES TECHNIQUES/PRESTATIONS"] },
+        "nomService": { "type": "string", "maxLength": 140 },
+        "prixStandard": { "type": "number" },
+        "actif": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "gerantEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "posId",
+        "categorie",
+        "nomService",
+        "prixStandard",
+        "actif",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VenteService": {
+      "title": "VenteService",
+      "description": "Prestation vendue au Salon avec montant réel payé et déduction des consommables.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "posId": { "type": "string", "maxLength": 64, "pattern": "^[A-Z0-9\\-]+$" },
+        "serviceId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nomService": { "type": "string", "maxLength": 140 },
+        "categorie": { "type": "string", "maxLength": 80 },
+        "prixStandard": { "type": "number" },
+        "montantPaye": { "type": "number" },
+        "montantSaisi": { "type": "number" },
+        "deviseSaisie": { "type": "string", "enum": ["FC", "USD"] },
+        "tauxUtilise": { "type": "number" },
+        "montantEquivFC": { "type": "number" },
+        "montantEquivUSD": { "type": "number" },
+        "consommablesUtilises": { "type": "array" },
+        "factureNumero": { "type": "string", "maxLength": 96 },
+        "numeroFacture": { "type": "string", "maxLength": 96 },
+        "dateKey": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "dateString": { "type": "string", "maxLength": 16 },
+        "heureKinshasa": { "type": "string", "maxLength": 16 },
+        "dateAffichee": { "type": "string", "maxLength": 32 },
+        "dateKinshasa": { "type": "number" },
+        "clientNom": { "type": "string", "maxLength": 120 },
+        "statut": { "type": "string", "enum": ["VALIDE", "CORRIGE", "ANNULE"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "auteurNom": { "type": "string", "maxLength": 120 },
+        "gerantEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "posId",
+        "serviceId",
+        "nomService",
+        "categorie",
+        "prixStandard",
+        "montantPaye",
+        "consommablesUtilises",
+        "factureNumero",
+        "dateKey",
+        "clientNom",
+        "statut",
+        "createdBy",
+        "auteurNom",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Consommable": {
+      "title": "Consommable",
+      "description": "Consommable / charge ou article unitaire d'un POS Salon.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "posId": { "type": "string", "maxLength": 64, "pattern": "^[A-Z0-9\\-]+$" },
+        "nom": { "type": "string", "maxLength": 140 },
+        "nomGenerique": { "type": "string", "maxLength": 80 },
+        "marque": { "type": "string", "maxLength": 80 },
+        "unite": { "type": "string", "maxLength": 32 },
+        "dateEntree": { "type": "string", "maxLength": 20 },
+        "quantiteStockInitiale": { "type": "number" },
+        "quantiteStockRestante": { "type": "number" },
+        "seuilAlerte": { "type": "number" },
+        "estPourVente": { "type": "boolean" },
+        "prixVente": { "type": "number" },
+        "actif": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "gerantEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "posId",
+        "nom",
+        "quantiteStockInitiale",
+        "quantiteStockRestante",
+        "seuilAlerte",
+        "estPourVente",
+        "prixVente",
+        "actif",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StockItem": {
+      "title": "StockItem",
+      "description": "État du stock par article dans un Point de Vente isolé.",
+      "type": "object",
+      "properties": {
+        "posId": { "type": "string", "maxLength": 64, "pattern": "^[A-Z0-9\\-]+$" },
+        "articleId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "articleNom": { "type": "string", "maxLength": 140 },
+        "stockInitial": { "type": "number" },
+        "totalEntrees": { "type": "number" },
+        "totalVentes": { "type": "number" },
+        "stockRestant": { "type": "number" },
+        "seuilAlerte": { "type": "number" },
+        "prixAchatDernier": { "type": "number" },
+        "gerantEmail": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "posId",
+        "articleId",
+        "articleNom",
+        "stockInitial",
+        "totalEntrees",
+        "totalVentes",
+        "stockRestant",
+        "seuilAlerte",
+        "prixAchatDernier",
+        "updatedAt"
+      ]
+    },
+    "EntreeStock": {
+      "title": "EntreeStock",
+      "description": "Entrée de stock enregistrée par un Gérant ou le CEO.",
+      "type": "object",
+      "properties": {
+        "entreeId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "posId": { "type": "string", "maxLength": 64, "pattern": "^[A-Z0-9\\-]+$" },
+        "articleId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "articleNom": { "type": "string", "maxLength": 140 },
+        "quantite": { "type": "number" },
+        "prixAchatUnitaire": { "type": "number" },
+        "dateKey": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "auteurNom": { "type": "string", "maxLength": 120 },
+        "gerantEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "entreeId",
+        "posId",
+        "articleId",
+        "articleNom",
+        "quantite",
+        "prixAchatUnitaire",
+        "dateKey",
+        "createdBy",
+        "auteurNom",
+        "createdAt"
+      ]
+    },
+    "Vente": {
+      "title": "Vente",
+      "description": "Vente enregistrée sur un POS. Immuable pour le Gérant, modifiable uniquement par le CEO.",
+      "type": "object",
+      "properties": {
+        "venteId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "posId": { "type": "string", "maxLength": 64, "pattern": "^[A-Z0-9\\-]+$" },
+        "typeActivite": { "type": "string", "enum": ["JLK-MULTI", "MULTI", "JLK SALON", "JLK HABILLEMENT"] },
+        "articleId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "articleNom": { "type": "string", "maxLength": 140 },
+        "variantSku": { "type": "string", "maxLength": 100 },
+        "marque": { "type": "string", "maxLength": 80 },
+        "taille": { "type": "string", "maxLength": 40 },
+        "couleur": { "type": "string", "maxLength": 60 },
+        "quantite": { "type": "number" },
+        "prixUnitaire": { "type": "number" },
+        "montantTotal": { "type": "number" },
+        "montantPaye": { "type": "number" },
+        "monnaieRendueFC": { "type": "number" },
+        "monnaieRendueUSD": { "type": "number" },
+        "montantSaisi": { "type": "number" },
+        "deviseSaisie": { "type": "string", "enum": ["FC", "USD"] },
+        "tauxUtilise": { "type": "number" },
+        "montantEquivFC": { "type": "number" },
+        "montantEquivUSD": { "type": "number" },
+        "factureNumero": { "type": "string", "maxLength": 96 },
+        "numeroFacture": { "type": "string", "maxLength": 96 },
+        "dateKey": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "dateString": { "type": "string", "maxLength": 16 },
+        "heureKinshasa": { "type": "string", "maxLength": 16 },
+        "dateAffichee": { "type": "string", "maxLength": 32 },
+        "dateKinshasa": { "type": "number" },
+        "clientNom": { "type": "string", "maxLength": 120 },
+        "statut": { "type": "string", "enum": ["VALIDE", "CORRIGE", "ANNULE"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "auteurNom": { "type": "string", "maxLength": 120 },
+        "gerantEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "venteId",
+        "posId",
+        "typeActivite",
+        "articleId",
+        "articleNom",
+        "quantite",
+        "prixUnitaire",
+        "montantTotal",
+        "factureNumero",
+        "dateKey",
+        "clientNom",
+        "statut",
+        "createdBy",
+        "auteurNom",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Depense": {
+      "title": "Depense",
+      "description": "Dépense enregistrée sur un POS avec catégorie et justificatif.",
+      "type": "object",
+      "properties": {
+        "depenseId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "posId": { "type": "string", "maxLength": 64, "pattern": "^[A-Z0-9\\-]+$" },
+        "libelle": { "type": "string", "maxLength": 180 },
+        "montant": { "type": "number" },
+        "categorie": { "type": "string", "enum": ["Loyer", "Transport", "Achat", "Autre"] },
+        "justificatifUrl": { "type": "string", "maxLength": 150000 },
+        "dateKey": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "statut": { "type": "string", "enum": ["VALIDE", "CORRIGE", "ANNULE"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "auteurNom": { "type": "string", "maxLength": 120 },
+        "gerantEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "depenseId",
+        "posId",
+        "libelle",
+        "montant",
+        "categorie",
+        "dateKey",
+        "statut",
+        "createdBy",
+        "auteurNom",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Facture": {
+      "title": "Facture",
+      "description": "Facture générée automatiquement lors d'une vente.",
+      "type": "object",
+      "properties": {
+        "factureId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "numero": { "type": "string", "maxLength": 96 },
+        "numeroFacture": { "type": "string", "maxLength": 96 },
+        "posId": { "type": "string", "maxLength": 64, "pattern": "^[A-Z0-9\\-]+$" },
+        "posNom": { "type": "string", "maxLength": 120 },
+        "typeActivite": { "type": "string", "enum": ["JLK-MULTI", "MULTI", "JLK SALON", "JLK HABILLEMENT"] },
+        "typeVente": { "type": "string", "enum": ["SALON", "HABILLEMENT"] },
+        "venteId": { "type": "string", "maxLength": 64 },
+        "articleNom": { "type": "string", "maxLength": 140 },
+        "variantSku": { "type": "string", "maxLength": 100 },
+        "marque": { "type": "string", "maxLength": 80 },
+        "taille": { "type": "string", "maxLength": 40 },
+        "couleur": { "type": "string", "maxLength": 60 },
+        "isServiceSale": { "type": "boolean" },
+        "prixStandard": { "type": "number" },
+        "montantPaye": { "type": "number" },
+        "monnaieRendueFC": { "type": "number" },
+        "monnaieRendueUSD": { "type": "number" },
+        "quantite": { "type": "number" },
+        "prixUnitaire": { "type": "number" },
+        "montantTotal": { "type": "number" },
+        "montantSaisi": { "type": "number" },
+        "deviseSaisie": { "type": "string", "enum": ["FC", "USD"] },
+        "tauxUtilise": { "type": "number" },
+        "montantEquivFC": { "type": "number" },
+        "montantEquivUSD": { "type": "number" },
+        "dateKey": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "dateString": { "type": "string", "maxLength": 16 },
+        "heureKinshasa": { "type": "string", "maxLength": 16 },
+        "dateAffichee": { "type": "string", "maxLength": 32 },
+        "dateKinshasa": { "type": "number" },
+        "clientNom": { "type": "string", "maxLength": 120 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "gerantEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "factureId",
+        "numero",
+        "posId",
+        "posNom",
+        "typeActivite",
+        "venteId",
+        "articleNom",
+        "quantite",
+        "prixUnitaire",
+        "montantTotal",
+        "dateKey",
+        "clientNom",
+        "createdBy",
+        "createdAt"
+      ]
+    },
+    "ClotureJournaliere": {
+      "title": "ClotureJournaliere",
+      "description": "Clôture automatique 00:00 Kinshasa. Accessible uniquement par le CEO.",
+      "type": "object",
+      "properties": {
+        "dateKey": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "posId": { "type": "string", "maxLength": 64, "pattern": "^[A-Z0-9\\-]+$" },
+        "totalVentes": { "type": "number" },
+        "nombreVentes": { "type": "number" },
+        "totalDepenses": { "type": "number" },
+        "resultatNet": { "type": "number" },
+        "totalVentesUSD": { "type": "number" },
+        "totalDepensesUSD": { "type": "number" },
+        "resultatNetUSD": { "type": "number" },
+        "tauxUtilise": { "type": "number" },
+        "cloturePar": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "dateKey",
+        "posId",
+        "totalVentes",
+        "nombreVentes",
+        "totalDepenses",
+        "resultatNet",
+        "cloturePar",
+        "createdAt"
+      ]
+    },
+    "TauxChangeConfig": {
+      "title": "TauxChangeConfig",
+      "description": "Configuration globale du taux de change 1 USD = X FC (gérée exclusivement par le CEO).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tauxFCpour1USD": { "type": "number" },
+        "dateDerniereModification": { "type": "string", "maxLength": 64 },
+        "modifiePar": { "type": "string", "maxLength": 160 },
+        "historique": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "tauxFCpour1USD",
+        "dateDerniereModification",
+        "modifiePar",
+        "historique",
+        "updatedAt"
+      ]
+    },
+    "Invitation": {
+      "title": "Invitation",
+      "description": "Lien d'installation one-click temporaire (24h, usage unique) généré par le CEO.",
+      "type": "object",
+      "properties": {
+        "inviteId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "posId": { "type": "string", "maxLength": 64, "pattern": "^[A-Z0-9\\-]+$" },
+        "posNom": { "type": "string", "maxLength": 120 },
+        "typeActivite": { "type": "string", "enum": ["JLK-MULTI", "MULTI", "JLK SALON", "JLK HABILLEMENT"] },
+        "gerantUsername": { "type": "string", "maxLength": 64 },
+        "role": { "type": "string", "enum": ["GERANT"] },
+        "tokenSignature": { "type": "string", "maxLength": 512 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "expiresAtMs": { "type": "number" },
+        "used": { "type": "boolean" },
+        "revoked": { "type": "boolean" },
+        "oneTimeUse": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "inviteId",
+        "posId",
+        "posNom",
+        "typeActivite",
+        "gerantUsername",
+        "role",
+        "tokenSignature",
+        "createdBy",
+        "expiresAtMs",
+        "used",
+        "revoked",
+        "oneTimeUse",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LogCorrection": {
+      "title": "LogCorrection",
+      "description": "Journal d'audit immuable des corrections effectuées par le CEO.",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "posId": { "type": "string", "maxLength": 64, "pattern": "^[A-Z0-9\\-]+$" },
+        "cibleCollection": { "type": "string", "maxLength": 64 },
+        "cibleId": { "type": "string", "maxLength": 64 },
+        "action": { "type": "string", "maxLength": 64 },
+        "raison": { "type": "string", "maxLength": 300 },
+        "ancienMontant": { "type": "number" },
+        "nouveauMontant": { "type": "number" },
+        "auteurUid": { "type": "string", "maxLength": 128 },
+        "auteurEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "logId",
+        "posId",
+        "cibleCollection",
+        "cibleId",
+        "action",
+        "raison",
+        "ancienMontant",
+        "nouveauMontant",
+        "auteurUid",
+        "auteurEmail",
+        "createdAt"
+      ]
+    },
+    "AgentPOS": {
+      "title": "AgentPOS",
+      "description": "Agent (Gérant, Coiffeur, Vendeur(se), Caissier(e), Sécurité) affecté à un POS.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "posId": { "type": "string", "maxLength": 64, "pattern": "^[A-Z0-9\\-]+$" },
+        "nomComplet": { "type": "string", "maxLength": 140 },
+        "fonction": {
+          "type": "string",
+          "enum": ["Gérant", "Coiffeur", "Vendeur(se) Habillement", "Caissier(e)", "Sécurité", "Autre"]
+        },
+        "telephone": { "type": "string", "maxLength": 40 },
+        "photoUrl": { "type": "string", "maxLength": 2000 },
+        "actif": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "gerantEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "posId",
+        "nomComplet",
+        "fonction",
+        "telephone",
+        "actif",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PointagePOS": {
+      "title": "PointagePOS",
+      "description": "Enregistrement d'arrivée par scan QR géolocalisé à l'heure de Kinshasa.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "posId": { "type": "string", "maxLength": 64, "pattern": "^[A-Z0-9\\-]+$" },
+        "posNom": { "type": "string", "maxLength": 120 },
+        "agentId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "agentNom": { "type": "string", "maxLength": 140 },
+        "fonction": { "type": "string", "maxLength": 80 },
+        "dateKey": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "heureKinshasa": { "type": "string", "maxLength": 16 },
+        "timestampMs": { "type": "number" },
+        "enRetard": { "type": "boolean" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "accuracy": { "type": "number" },
+        "googleMapsUrl": { "type": "string", "maxLength": 500 },
+        "statut": { "type": "string", "enum": ["À l'heure", "Retard (> 08:00)"] },
+        "messagePointage": { "type": "string", "maxLength": 1200 },
+        "whatsappNotified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "posId",
+        "posNom",
+        "agentId",
+        "agentNom",
+        "fonction",
+        "dateKey",
+        "heureKinshasa",
+        "timestampMs",
+        "enRetard",
+        "lat",
+        "lng",
+        "statut",
+        "messagePointage",
+        "whatsappNotified",
+        "createdAt"
+      ]
+    },
+    "NotificationWhatsApp": {
+      "title": "NotificationWhatsApp",
+      "description": "File d'alerte WhatsApp destinée au CEO (+243 972 425 604) à chaque pointage.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "posId": { "type": "string", "maxLength": 64, "pattern": "^[A-Z0-9\\-]+$" },
+        "posNom": { "type": "string", "maxLength": 120 },
+        "agentId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "agentNom": { "type": "string", "maxLength": 140 },
+        "pointageId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "destinataire": { "type": "string", "maxLength": 40 },
+        "message": { "type": "string", "maxLength": 1400 },
+        "waMeUrl": { "type": "string", "maxLength": 2000 },
+        "statut": { "type": "string", "enum": ["a_envoyer", "envoye", "echec"] },
+        "dateKey": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "posId",
+        "posNom",
+        "agentId",
+        "agentNom",
+        "pointageId",
+        "destinataire",
+        "message",
+        "waMeUrl",
+        "statut",
+        "dateKey",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/entreprises/{entrepriseId}": {
+      "schema": { "$ref": "#/entities/Entreprise" },
+      "description": "Document racine de l'entreprise JLK Services."
+    },
+    "/entreprises/{entrepriseId}/config/{configId}": {
+      "schema": { "$ref": "#/entities/TauxChangeConfig" },
+      "description": "Paramètre global du taux de change 1 USD = X FC (document tauxChange)."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profils utilisateurs avec rôle RBAC et rattachement POS strict."
+    },
+    "/entreprises/{entrepriseId}/pointsDeVente/{posId}": {
+      "schema": { "$ref": "#/entities/PointDeVente" },
+      "description": "Points de vente JLK unifiés et isolés (Salon + Habillement)."
+    },
+    "/entreprises/{entrepriseId}/pointsDeVente/{posId}/private/{credId}": {
+      "schema": { "$ref": "#/entities/PosCredentials" },
+      "description": "Collection privée isolée contenant uniquement les empreintes de mot de passe gérant."
+    },
+    "/entreprises/{entrepriseId}/catalogue/{articleId}": {
+      "schema": { "$ref": "#/entities/CatalogueArticle" },
+      "description": "Catalogue maître géré exclusivement par le CEO."
+    },
+    "/entreprises/{entrepriseId}/pointsDeVente/{posId}/articles/{articleId}": {
+      "schema": { "$ref": "#/entities/ArticleVariantPOS" },
+      "description": "Articles libres avec matrice de variantes isolés par POS."
+    },
+    "/entreprises/{entrepriseId}/pointsDeVente/{posId}/servicesTarifaires/{serviceId}": {
+      "schema": { "$ref": "#/entities/ServiceTarifaire" },
+      "description": "Grille tarifaire Salon configurée par le CEO pour un POS."
+    },
+    "/entreprises/{entrepriseId}/pointsDeVente/{posId}/ventesServices/{venteId}": {
+      "schema": { "$ref": "#/entities/VenteService" },
+      "description": "Ventes de prestations Salon avec montant réel payé."
+    },
+    "/entreprises/{entrepriseId}/pointsDeVente/{posId}/consommables/{consommableId}": {
+      "schema": { "$ref": "#/entities/Consommable" },
+      "description": "Consommables et charges/articles unitaires du POS."
+    },
+    "/entreprises/{entrepriseId}/pointsDeVente/{posId}/agents/{agentId}": {
+      "schema": { "$ref": "#/entities/AgentPOS" },
+      "description": "Équipe d'agents affectés au POS pour le pointage QR."
+    },
+    "/entreprises/{entrepriseId}/pointsDeVente/{posId}/pointages/{pointageId}": {
+      "schema": { "$ref": "#/entities/PointagePOS" },
+      "description": "Pointages quotidiens géolocalisés par scan QR du POS."
+    },
+    "/entreprises/{entrepriseId}/pointsDeVente/{posId}/stocks/{articleId}": {
+      "schema": { "$ref": "#/entities/StockItem" },
+      "description": "Inventaire temps réel par POS."
+    },
+    "/entreprises/{entrepriseId}/pointsDeVente/{posId}/entreesStock/{entreeId}": {
+      "schema": { "$ref": "#/entities/EntreeStock" },
+      "description": "Historique des entrées de stock du POS."
+    },
+    "/entreprises/{entrepriseId}/pointsDeVente/{posId}/ventes/{venteId}": {
+      "schema": { "$ref": "#/entities/Vente" },
+      "description": "Ventes du POS."
+    },
+    "/entreprises/{entrepriseId}/pointsDeVente/{posId}/depenses/{depenseId}": {
+      "schema": { "$ref": "#/entities/Depense" },
+      "description": "Dépenses du POS."
+    },
+    "/entreprises/{entrepriseId}/pointsDeVente/{posId}/factures/{factureId}": {
+      "schema": { "$ref": "#/entities/Facture" },
+      "description": "Factures générées par le POS."
+    },
+    "/entreprises/{entrepriseId}/pointsDeVente/{posId}/clotures/{dateKey}": {
+      "schema": { "$ref": "#/entities/ClotureJournaliere" },
+      "description": "Clôtures journalières automatiques à 00:00 Kinshasa (CEO uniquement)."
+    },
+    "/invitations/{inviteId}": {
+      "schema": { "$ref": "#/entities/Invitation" },
+      "description": "Invitations d'installation one-click temporaires (24h, usage unique)."
+    },
+    "/logs_corrections/{logId}": {
+      "schema": { "$ref": "#/entities/LogCorrection" },
+      "description": "Journal immuable des corrections CEO."
+    },
+    "/notificationsWhatsApp/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationWhatsApp" },
+      "description": "Notifications WhatsApp préparées/envoyées au CEO lors des pointages."
+    }
+  }
+}

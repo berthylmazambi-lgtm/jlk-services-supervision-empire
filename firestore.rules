@@ -1,0 +1,1022 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Primitive Helpers (Phase 3)
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedCeo() {
+      return isVerifiedUser() && request.auth.token.email == 'berthyl.mazambi@caratgroupe.cd';
+    }
+
+    function hasUserDoc() {
+      return isVerifiedUser() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function getUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isCeo() {
+      return isBootstrappedCeo() || (hasUserDoc() && getUserDoc().role == 'CEO');
+    }
+
+    function isGerantOf(posId) {
+      return isVerifiedUser() &&
+        hasUserDoc() &&
+        getUserDoc().role == 'GERANT' &&
+        getUserDoc().posId == posId;
+    }
+
+    function isPosAuthorized(posId) {
+      return isCeo() || isGerantOf(posId);
+    }
+
+    function posExists(entrepriseId, posId) {
+      return exists(/databases/$(database)/documents/entreprises/$(entrepriseId)/pointsDeVente/$(posId));
+    }
+
+    function isValidDateKey(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidActivityType(val) {
+      return val is string && (
+        val == 'JLK-MULTI' ||
+        val == 'MULTI' ||
+        val == 'JLK SALON' ||
+        val == 'JLK HABILLEMENT'
+      );
+    }
+
+    function isValidCurrency(val) {
+      return val is string && (val == 'FC' || val == 'USD');
+    }
+
+    function isValidSalonCategory(val) {
+      return val is string && (
+        val == 'HOMME/MASCULIN' ||
+        val == 'ENFANTS/JUNIOR' ||
+        val == 'LES TECHNIQUES/PRESTATIONS'
+      );
+    }
+
+    function isValidAgentFonction(val) {
+      return val is string && (
+        val == 'Gérant' ||
+        val == 'Coiffeur' ||
+        val == 'Vendeur(se) Habillement' ||
+        val == 'Caissier(e)' ||
+        val == 'Sécurité' ||
+        val == 'Autre'
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (Pillar 2)
+    // -------------------------------------------------------------------------
+    function isValidEntreprise(data) {
+      return data.keys().hasAll(['nom', 'ceoEmail', 'telephones', 'createdAt']) &&
+        data.keys().hasOnly(['nom', 'ceoEmail', 'telephones', 'createdAt']) &&
+        data.nom is string && data.nom.size() > 0 && data.nom.size() <= 120 &&
+        data.ceoEmail is string && data.ceoEmail.size() > 0 && data.ceoEmail.size() <= 160 &&
+        data.telephones is list && data.telephones.size() > 0 && data.telephones.size() <= 5 &&
+        data.telephones[0] is string && data.telephones[0].size() <= 40 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidTauxChangeConfig(data, configId) {
+      return data.keys().hasAll([
+          'id', 'tauxFCpour1USD', 'dateDerniereModification', 'modifiePar', 'historique', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'tauxFCpour1USD', 'dateDerniereModification', 'modifiePar', 'historique', 'updatedAt'
+        ]) &&
+        data.id == configId &&
+        data.tauxFCpour1USD is number && data.tauxFCpour1USD > 0 && data.tauxFCpour1USD <= 1000000 &&
+        data.dateDerniereModification is string && data.dateDerniereModification.size() > 0 && data.dateDerniereModification.size() <= 64 &&
+        data.modifiePar is string && data.modifiePar.size() > 0 && data.modifiePar.size() <= 160 &&
+        data.historique is list && data.historique.size() <= 100 &&
+        (data.historique.size() == 0 || data.historique[0] is map) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'posId', 'typeActivite', 'displayName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'role', 'posId', 'typeActivite', 'displayName', 'createdAt', 'updatedAt']) &&
+        data.uid == uid &&
+        data.email is string && data.email.size() > 0 && data.email.size() <= 160 &&
+        data.role is string && (data.role == 'CEO' || data.role == 'GERANT') &&
+        data.posId is string && data.posId.size() <= 64 &&
+        data.typeActivite is string && (
+          data.typeActivite == 'ALL' ||
+          data.typeActivite == 'JLK-MULTI' ||
+          data.typeActivite == 'MULTI' ||
+          data.typeActivite == 'JLK SALON' ||
+          data.typeActivite == 'JLK HABILLEMENT'
+        ) &&
+        data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPointDeVente(data, posId) {
+      return data.keys().hasAll([
+          'posId', 'nom', 'typeActivite', 'adresse', 'reference',
+          'telephone', 'gerantUsername', 'actif', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'posId', 'nom', 'typeActivite', 'type', 'adresse', 'reference',
+          'telephone', 'photoUrl', 'lat', 'lng', 'gpsAccuracy', 'googleMapsUrl',
+          'gerantUsername', 'gerantEmail',
+          'actif', 'catalogueConfigured', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.posId == posId &&
+        data.nom is string && data.nom.size() > 0 && data.nom.size() <= 120 &&
+        isValidActivityType(data.typeActivite) &&
+        (!('type' in data) || (data.type is string && (data.type == 'MULTI' || data.type == 'SALON' || data.type == 'HABILLEMENT'))) &&
+        data.adresse is string && data.adresse.size() > 0 && data.adresse.size() <= 250 &&
+        data.reference is string && data.reference.size() > 0 && data.reference.size() <= 64 &&
+        data.telephone is string && data.telephone.size() > 0 && data.telephone.size() <= 40 &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 2000)) &&
+        (!('lat' in data) || (data.lat is number && data.lat >= -90 && data.lat <= 90)) &&
+        (!('lng' in data) || (data.lng is number && data.lng >= -180 && data.lng <= 180)) &&
+        (!('gpsAccuracy' in data) || (data.gpsAccuracy is number && data.gpsAccuracy >= 0)) &&
+        (!('googleMapsUrl' in data) || (data.googleMapsUrl is string && data.googleMapsUrl.size() <= 500)) &&
+        data.gerantUsername is string && data.gerantUsername.size() > 0 && data.gerantUsername.size() <= 64 &&
+        (!('gerantEmail' in data) || (data.gerantEmail is string && data.gerantEmail.size() <= 160)) &&
+        data.actif is bool &&
+        (!('catalogueConfigured' in data) || data.catalogueConfigured is bool) &&
+        data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPosCredentials(data, posId) {
+      return data.keys().hasAll(['posId', 'gerantUsername', 'passwordHash', 'salt', 'updatedAt']) &&
+        data.keys().hasOnly(['posId', 'gerantUsername', 'passwordHash', 'salt', 'updatedAt']) &&
+        data.posId == posId &&
+        data.gerantUsername is string && data.gerantUsername.size() > 0 && data.gerantUsername.size() <= 64 &&
+        data.passwordHash is string && data.passwordHash.size() >= 16 && data.passwordHash.size() <= 256 &&
+        data.salt is string && data.salt.size() >= 8 && data.salt.size() <= 64 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCatalogueArticle(data, articleId) {
+      return data.keys().hasAll([
+          'articleId', 'nom', 'categorie', 'typeActivite', 'prixVente',
+          'seuilAlerte', 'unite', 'isService', 'actif', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'articleId', 'nom', 'categorie', 'typeActivite', 'prixVente',
+          'seuilAlerte', 'unite', 'isService', 'actif', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.articleId == articleId &&
+        data.nom is string && data.nom.size() > 0 && data.nom.size() <= 140 &&
+        data.categorie is string && data.categorie.size() > 0 && data.categorie.size() <= 80 &&
+        isValidActivityType(data.typeActivite) &&
+        data.prixVente is number && data.prixVente >= 0 &&
+        data.seuilAlerte is number && data.seuilAlerte >= 0 &&
+        data.unite is string && data.unite.size() > 0 && data.unite.size() <= 32 &&
+        data.isService is bool &&
+        data.actif is bool &&
+        data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidArticleVariantPOS(data, posId, articleId) {
+      return data.keys().hasAll([
+          'id', 'posId', 'nomArticleLibre', 'categorie', 'variants',
+          'stockTotalInitial', 'stockTotalRestant', 'actif', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'posId', 'nomArticleLibre', 'categorie', 'description', 'photoPrincipaleUrl',
+          'variants', 'stockTotalInitial', 'stockTotalRestant', 'seuilAlerte',
+          'actif', 'createdBy', 'gerantEmail', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == articleId &&
+        data.posId == posId &&
+        data.nomArticleLibre is string && data.nomArticleLibre.size() > 0 && data.nomArticleLibre.size() <= 140 &&
+        data.categorie is string && data.categorie.size() > 0 && data.categorie.size() <= 80 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 400)) &&
+        (!('photoPrincipaleUrl' in data) || (data.photoPrincipaleUrl is string && data.photoPrincipaleUrl.size() <= 2000)) &&
+        data.variants is list && data.variants.size() > 0 && data.variants.size() <= 50 &&
+        data.variants[0] is map &&
+        data.stockTotalInitial is number && data.stockTotalInitial >= 0 &&
+        data.stockTotalRestant is number && data.stockTotalRestant >= 0 &&
+        (!('seuilAlerte' in data) || (data.seuilAlerte is number && data.seuilAlerte >= 0)) &&
+        data.actif is bool &&
+        data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128 &&
+        (!('gerantEmail' in data) || (data.gerantEmail is string && data.gerantEmail.size() <= 160)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidServiceTarifaire(data, posId, serviceId) {
+      return data.keys().hasAll([
+          'id', 'posId', 'categorie', 'nomService', 'prixStandard', 'actif', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'posId', 'categorie', 'nomService', 'prixStandard', 'actif', 'createdBy', 'gerantEmail', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == serviceId &&
+        data.posId == posId &&
+        isValidSalonCategory(data.categorie) &&
+        data.nomService is string && data.nomService.size() > 0 && data.nomService.size() <= 140 &&
+        data.prixStandard is number && data.prixStandard >= 0 &&
+        data.actif is bool &&
+        data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128 &&
+        (!('gerantEmail' in data) || (data.gerantEmail is string && data.gerantEmail.size() <= 160)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVenteService(data, posId, venteId) {
+      return data.keys().hasAll([
+          'id', 'posId', 'serviceId', 'nomService', 'categorie', 'prixStandard',
+          'montantPaye', 'consommablesUtilises', 'factureNumero', 'dateKey',
+          'clientNom', 'statut', 'createdBy', 'auteurNom', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'posId', 'serviceId', 'nomService', 'categorie', 'prixStandard',
+          'montantPaye', 'montantSaisi', 'deviseSaisie', 'tauxUtilise', 'montantEquivFC', 'montantEquivUSD',
+          'consommablesUtilises', 'factureNumero', 'numeroFacture', 'dateKey',
+          'dateString', 'heureKinshasa', 'dateAffichee', 'dateKinshasa',
+          'clientNom', 'statut', 'createdBy', 'auteurNom', 'gerantEmail', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == venteId &&
+        data.posId == posId &&
+        data.serviceId is string && isValidId(data.serviceId) &&
+        data.nomService is string && data.nomService.size() > 0 && data.nomService.size() <= 140 &&
+        data.categorie is string && data.categorie.size() > 0 && data.categorie.size() <= 80 &&
+        data.prixStandard is number && data.prixStandard >= 0 &&
+        data.montantPaye is number && data.montantPaye > 0 &&
+        (!('montantSaisi' in data) || (data.montantSaisi is number && data.montantSaisi > 0)) &&
+        (!('deviseSaisie' in data) || isValidCurrency(data.deviseSaisie)) &&
+        (!('tauxUtilise' in data) || (data.tauxUtilise is number && data.tauxUtilise > 0)) &&
+        (!('montantEquivFC' in data) || (data.montantEquivFC is number && data.montantEquivFC > 0)) &&
+        (!('montantEquivUSD' in data) || (data.montantEquivUSD is number && data.montantEquivUSD > 0)) &&
+        data.consommablesUtilises is list && data.consommablesUtilises.size() <= 20 &&
+        (data.consommablesUtilises.size() == 0 || data.consommablesUtilises[0] is map) &&
+        data.factureNumero is string && data.factureNumero.size() > 0 && data.factureNumero.size() <= 96 &&
+        (!('numeroFacture' in data) || (data.numeroFacture is string && data.numeroFacture.size() > 0 && data.numeroFacture.size() <= 96)) &&
+        isValidDateKey(data.dateKey) &&
+        (!('dateString' in data) || (data.dateString is string && data.dateString.size() <= 16)) &&
+        (!('heureKinshasa' in data) || (data.heureKinshasa is string && data.heureKinshasa.size() <= 16)) &&
+        (!('dateAffichee' in data) || (data.dateAffichee is string && data.dateAffichee.size() <= 32)) &&
+        (!('dateKinshasa' in data) || data.dateKinshasa is number) &&
+        data.clientNom is string && data.clientNom.size() > 0 && data.clientNom.size() <= 120 &&
+        data.statut is string && (data.statut == 'VALIDE' || data.statut == 'CORRIGE' || data.statut == 'ANNULE') &&
+        data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128 &&
+        data.auteurNom is string && data.auteurNom.size() > 0 && data.auteurNom.size() <= 120 &&
+        (!('gerantEmail' in data) || (data.gerantEmail is string && data.gerantEmail.size() <= 160)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidConsommable(data, posId, consommableId) {
+      return data.keys().hasAll([
+          'id', 'posId', 'nom', 'quantiteStockInitiale', 'quantiteStockRestante',
+          'seuilAlerte', 'estPourVente', 'prixVente', 'actif', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'posId', 'nom', 'nomGenerique', 'marque', 'unite', 'dateEntree',
+          'quantiteStockInitiale', 'quantiteStockRestante',
+          'seuilAlerte', 'estPourVente', 'prixVente', 'actif', 'createdBy', 'gerantEmail', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == consommableId &&
+        data.posId == posId &&
+        data.nom is string && data.nom.size() > 0 && data.nom.size() <= 140 &&
+        (!('nomGenerique' in data) || (data.nomGenerique is string && data.nomGenerique.size() <= 80)) &&
+        (!('marque' in data) || (data.marque is string && data.marque.size() <= 80)) &&
+        (!('unite' in data) || (data.unite is string && data.unite.size() <= 32)) &&
+        (!('dateEntree' in data) || (data.dateEntree is string && data.dateEntree.size() <= 20)) &&
+        data.quantiteStockInitiale is number && data.quantiteStockInitiale >= 0 &&
+        data.quantiteStockRestante is number && data.quantiteStockRestante >= 0 &&
+        data.seuilAlerte is number && data.seuilAlerte >= 0 &&
+        data.estPourVente is bool &&
+        data.prixVente is number && data.prixVente >= 0 &&
+        data.actif is bool &&
+        data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128 &&
+        (!('gerantEmail' in data) || (data.gerantEmail is string && data.gerantEmail.size() <= 160)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStockItem(data, posId, articleId) {
+      return data.keys().hasAll([
+          'posId', 'articleId', 'articleNom', 'stockInitial', 'totalEntrees',
+          'totalVentes', 'stockRestant', 'seuilAlerte', 'prixAchatDernier', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'posId', 'articleId', 'articleNom', 'stockInitial', 'totalEntrees',
+          'totalVentes', 'stockRestant', 'seuilAlerte', 'prixAchatDernier', 'gerantEmail', 'updatedAt'
+        ]) &&
+        data.posId == posId &&
+        data.articleId == articleId &&
+        data.articleNom is string && data.articleNom.size() > 0 && data.articleNom.size() <= 140 &&
+        data.stockInitial is number && data.stockInitial >= 0 &&
+        data.totalEntrees is number && data.totalEntrees >= 0 &&
+        data.totalVentes is number && data.totalVentes >= 0 &&
+        data.stockRestant is number && data.stockRestant >= 0 &&
+        data.seuilAlerte is number && data.seuilAlerte >= 0 &&
+        data.prixAchatDernier is number && data.prixAchatDernier >= 0 &&
+        (!('gerantEmail' in data) || (data.gerantEmail is string && data.gerantEmail.size() <= 160)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEntreeStock(data, posId, entreeId) {
+      return data.keys().hasAll([
+          'entreeId', 'posId', 'articleId', 'articleNom', 'quantite',
+          'prixAchatUnitaire', 'dateKey', 'createdBy', 'auteurNom', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'entreeId', 'posId', 'articleId', 'articleNom', 'quantite',
+          'prixAchatUnitaire', 'dateKey', 'createdBy', 'auteurNom', 'gerantEmail', 'createdAt'
+        ]) &&
+        data.entreeId == entreeId &&
+        data.posId == posId &&
+        data.articleId is string && isValidId(data.articleId) &&
+        data.articleNom is string && data.articleNom.size() > 0 && data.articleNom.size() <= 140 &&
+        data.quantite is number && data.quantite > 0 &&
+        data.prixAchatUnitaire is number && data.prixAchatUnitaire >= 0 &&
+        isValidDateKey(data.dateKey) &&
+        data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128 &&
+        data.auteurNom is string && data.auteurNom.size() > 0 && data.auteurNom.size() <= 120 &&
+        (!('gerantEmail' in data) || (data.gerantEmail is string && data.gerantEmail.size() <= 160)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidVente(data, posId, venteId) {
+      return data.keys().hasAll([
+          'venteId', 'posId', 'typeActivite', 'articleId', 'articleNom', 'quantite',
+          'prixUnitaire', 'montantTotal', 'factureNumero', 'dateKey', 'clientNom',
+          'statut', 'createdBy', 'auteurNom', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'venteId', 'posId', 'typeActivite', 'articleId', 'articleNom',
+          'variantSku', 'marque', 'taille', 'couleur',
+          'quantite', 'prixUnitaire', 'montantTotal',
+          'montantPaye', 'monnaieRendueFC', 'monnaieRendueUSD',
+          'montantSaisi', 'deviseSaisie', 'tauxUtilise', 'montantEquivFC', 'montantEquivUSD',
+          'factureNumero', 'numeroFacture', 'dateKey',
+          'dateString', 'heureKinshasa', 'dateAffichee', 'dateKinshasa',
+          'clientNom',
+          'statut', 'createdBy', 'auteurNom', 'gerantEmail', 'createdAt', 'updatedAt'
+        ]) &&
+        data.venteId == venteId &&
+        data.posId == posId &&
+        isValidActivityType(data.typeActivite) &&
+        data.articleId is string && isValidId(data.articleId) &&
+        data.articleNom is string && data.articleNom.size() > 0 && data.articleNom.size() <= 140 &&
+        (!('variantSku' in data) || (data.variantSku is string && data.variantSku.size() <= 100)) &&
+        (!('marque' in data) || (data.marque is string && data.marque.size() <= 80)) &&
+        (!('taille' in data) || (data.taille is string && data.taille.size() <= 40)) &&
+        (!('couleur' in data) || (data.couleur is string && data.couleur.size() <= 60)) &&
+        data.quantite is number && data.quantite > 0 &&
+        data.prixUnitaire is number && data.prixUnitaire > 0 &&
+        data.montantTotal is number && data.montantTotal > 0 &&
+        (!('montantPaye' in data) || (data.montantPaye is number && data.montantPaye > 0)) &&
+        (!('monnaieRendueFC' in data) || (data.monnaieRendueFC is number && data.monnaieRendueFC >= 0)) &&
+        (!('monnaieRendueUSD' in data) || (data.monnaieRendueUSD is number && data.monnaieRendueUSD >= 0)) &&
+        (!('montantSaisi' in data) || (data.montantSaisi is number && data.montantSaisi > 0)) &&
+        (!('deviseSaisie' in data) || isValidCurrency(data.deviseSaisie)) &&
+        (!('tauxUtilise' in data) || (data.tauxUtilise is number && data.tauxUtilise > 0)) &&
+        (!('montantEquivFC' in data) || (data.montantEquivFC is number && data.montantEquivFC > 0)) &&
+        (!('montantEquivUSD' in data) || (data.montantEquivUSD is number && data.montantEquivUSD > 0)) &&
+        data.factureNumero is string && data.factureNumero.size() > 0 && data.factureNumero.size() <= 96 &&
+        (!('numeroFacture' in data) || (data.numeroFacture is string && data.numeroFacture.size() > 0 && data.numeroFacture.size() <= 96)) &&
+        isValidDateKey(data.dateKey) &&
+        (!('dateString' in data) || (data.dateString is string && data.dateString.size() <= 16)) &&
+        (!('heureKinshasa' in data) || (data.heureKinshasa is string && data.heureKinshasa.size() <= 16)) &&
+        (!('dateAffichee' in data) || (data.dateAffichee is string && data.dateAffichee.size() <= 32)) &&
+        (!('dateKinshasa' in data) || data.dateKinshasa is number) &&
+        data.clientNom is string && data.clientNom.size() > 0 && data.clientNom.size() <= 120 &&
+        data.statut is string && (data.statut == 'VALIDE' || data.statut == 'CORRIGE' || data.statut == 'ANNULE') &&
+        data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128 &&
+        data.auteurNom is string && data.auteurNom.size() > 0 && data.auteurNom.size() <= 120 &&
+        (!('gerantEmail' in data) || (data.gerantEmail is string && data.gerantEmail.size() <= 160)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDepense(data, posId, depenseId) {
+      return data.keys().hasAll([
+          'depenseId', 'posId', 'libelle', 'montant', 'categorie',
+          'dateKey', 'statut', 'createdBy', 'auteurNom', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'depenseId', 'posId', 'libelle', 'montant', 'categorie',
+          'justificatifUrl', 'dateKey', 'statut', 'createdBy', 'auteurNom', 'gerantEmail', 'createdAt', 'updatedAt'
+        ]) &&
+        data.depenseId == depenseId &&
+        data.posId == posId &&
+        data.libelle is string && data.libelle.size() > 0 && data.libelle.size() <= 180 &&
+        data.montant is number && data.montant > 0 &&
+        data.categorie is string && (data.categorie == 'Loyer' || data.categorie == 'Transport' || data.categorie == 'Achat' || data.categorie == 'Autre') &&
+        (!('justificatifUrl' in data) || (data.justificatifUrl is string && data.justificatifUrl.size() <= 150000)) &&
+        isValidDateKey(data.dateKey) &&
+        data.statut is string && (data.statut == 'VALIDE' || data.statut == 'CORRIGE' || data.statut == 'ANNULE') &&
+        data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128 &&
+        data.auteurNom is string && data.auteurNom.size() > 0 && data.auteurNom.size() <= 120 &&
+        (!('gerantEmail' in data) || (data.gerantEmail is string && data.gerantEmail.size() <= 160)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFacture(data, posId, factureId) {
+      return data.keys().hasAll([
+          'factureId', 'numero', 'posId', 'posNom', 'typeActivite', 'venteId',
+          'articleNom', 'quantite', 'prixUnitaire', 'montantTotal', 'dateKey',
+          'clientNom', 'createdBy', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'factureId', 'numero', 'numeroFacture', 'posId', 'posNom', 'typeActivite', 'typeVente', 'venteId',
+          'articleNom', 'variantSku', 'marque', 'taille', 'couleur',
+          'isServiceSale', 'prixStandard', 'montantPaye', 'monnaieRendueFC', 'monnaieRendueUSD',
+          'quantite', 'prixUnitaire', 'montantTotal',
+          'montantSaisi', 'deviseSaisie', 'tauxUtilise', 'montantEquivFC', 'montantEquivUSD',
+          'dateKey', 'dateString', 'heureKinshasa', 'dateAffichee', 'dateKinshasa',
+          'clientNom', 'createdBy', 'gerantEmail', 'createdAt'
+        ]) &&
+        data.factureId == factureId &&
+        data.numero is string && data.numero.size() > 0 && data.numero.size() <= 96 &&
+        (!('numeroFacture' in data) || (data.numeroFacture is string && data.numeroFacture.size() > 0 && data.numeroFacture.size() <= 96)) &&
+        data.posId == posId &&
+        data.posNom is string && data.posNom.size() > 0 && data.posNom.size() <= 120 &&
+        isValidActivityType(data.typeActivite) &&
+        (!('typeVente' in data) || (data.typeVente is string && (data.typeVente == 'SALON' || data.typeVente == 'HABILLEMENT'))) &&
+        data.venteId is string && isValidId(data.venteId) &&
+        data.articleNom is string && data.articleNom.size() > 0 && data.articleNom.size() <= 140 &&
+        (!('variantSku' in data) || (data.variantSku is string && data.variantSku.size() <= 100)) &&
+        (!('marque' in data) || (data.marque is string && data.marque.size() <= 80)) &&
+        (!('taille' in data) || (data.taille is string && data.taille.size() <= 40)) &&
+        (!('couleur' in data) || (data.couleur is string && data.couleur.size() <= 60)) &&
+        (!('isServiceSale' in data) || data.isServiceSale is bool) &&
+        (!('prixStandard' in data) || (data.prixStandard is number && data.prixStandard >= 0)) &&
+        (!('montantPaye' in data) || (data.montantPaye is number && data.montantPaye > 0)) &&
+        (!('monnaieRendueFC' in data) || (data.monnaieRendueFC is number && data.monnaieRendueFC >= 0)) &&
+        (!('monnaieRendueUSD' in data) || (data.monnaieRendueUSD is number && data.monnaieRendueUSD >= 0)) &&
+        data.quantite is number && data.quantite > 0 &&
+        data.prixUnitaire is number && data.prixUnitaire > 0 &&
+        data.montantTotal is number && data.montantTotal > 0 &&
+        (!('montantSaisi' in data) || (data.montantSaisi is number && data.montantSaisi > 0)) &&
+        (!('deviseSaisie' in data) || isValidCurrency(data.deviseSaisie)) &&
+        (!('tauxUtilise' in data) || (data.tauxUtilise is number && data.tauxUtilise > 0)) &&
+        (!('montantEquivFC' in data) || (data.montantEquivFC is number && data.montantEquivFC > 0)) &&
+        (!('montantEquivUSD' in data) || (data.montantEquivUSD is number && data.montantEquivUSD > 0)) &&
+        isValidDateKey(data.dateKey) &&
+        (!('dateString' in data) || (data.dateString is string && data.dateString.size() <= 16)) &&
+        (!('heureKinshasa' in data) || (data.heureKinshasa is string && data.heureKinshasa.size() <= 16)) &&
+        (!('dateAffichee' in data) || (data.dateAffichee is string && data.dateAffichee.size() <= 32)) &&
+        (!('dateKinshasa' in data) || data.dateKinshasa is number) &&
+        data.clientNom is string && data.clientNom.size() > 0 && data.clientNom.size() <= 120 &&
+        data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128 &&
+        (!('gerantEmail' in data) || (data.gerantEmail is string && data.gerantEmail.size() <= 160)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidCloture(data, posId, dateKey) {
+      return data.keys().hasAll([
+          'dateKey', 'posId', 'totalVentes', 'nombreVentes',
+          'totalDepenses', 'resultatNet', 'cloturePar', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'dateKey', 'posId', 'totalVentes', 'nombreVentes',
+          'totalDepenses', 'resultatNet', 'totalVentesUSD', 'totalDepensesUSD', 'resultatNetUSD', 'tauxUtilise',
+          'cloturePar', 'createdAt'
+        ]) &&
+        isValidDateKey(dateKey) &&
+        data.dateKey == dateKey &&
+        data.posId == posId &&
+        data.totalVentes is number && data.totalVentes >= 0 &&
+        data.nombreVentes is number && data.nombreVentes >= 0 &&
+        data.totalDepenses is number && data.totalDepenses >= 0 &&
+        data.resultatNet is number &&
+        (!('totalVentesUSD' in data) || (data.totalVentesUSD is number && data.totalVentesUSD >= 0)) &&
+        (!('totalDepensesUSD' in data) || (data.totalDepensesUSD is number && data.totalDepensesUSD >= 0)) &&
+        (!('resultatNetUSD' in data) || data.resultatNetUSD is number) &&
+        (!('tauxUtilise' in data) || (data.tauxUtilise is number && data.tauxUtilise > 0)) &&
+        data.cloturePar is string && data.cloturePar.size() > 0 && data.cloturePar.size() <= 64 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidInvitation(data, inviteId) {
+      return data.keys().hasAll([
+          'inviteId', 'posId', 'posNom', 'typeActivite', 'gerantUsername',
+          'role', 'tokenSignature', 'createdBy', 'expiresAtMs',
+          'used', 'revoked', 'oneTimeUse', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'inviteId', 'posId', 'posNom', 'typeActivite', 'gerantUsername',
+          'role', 'tokenSignature', 'createdBy', 'expiresAtMs',
+          'used', 'revoked', 'oneTimeUse', 'createdAt', 'updatedAt'
+        ]) &&
+        data.inviteId == inviteId &&
+        data.posId is string && isValidId(data.posId) &&
+        data.posNom is string && data.posNom.size() > 0 && data.posNom.size() <= 120 &&
+        isValidActivityType(data.typeActivite) &&
+        data.gerantUsername is string && data.gerantUsername.size() > 0 && data.gerantUsername.size() <= 64 &&
+        data.role == 'GERANT' &&
+        data.tokenSignature is string && data.tokenSignature.size() > 0 && data.tokenSignature.size() <= 512 &&
+        data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128 &&
+        data.expiresAtMs is number &&
+        data.used is bool &&
+        data.revoked is bool &&
+        data.oneTimeUse is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLogCorrection(data, logId) {
+      return data.keys().hasAll([
+          'logId', 'posId', 'cibleCollection', 'cibleId', 'action',
+          'raison', 'ancienMontant', 'nouveauMontant', 'auteurUid', 'auteurEmail', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'logId', 'posId', 'cibleCollection', 'cibleId', 'action',
+          'raison', 'ancienMontant', 'nouveauMontant', 'auteurUid', 'auteurEmail', 'createdAt'
+        ]) &&
+        data.logId == logId &&
+        data.posId is string && isValidId(data.posId) &&
+        data.cibleCollection is string && data.cibleCollection.size() > 0 && data.cibleCollection.size() <= 64 &&
+        data.cibleId is string && isValidId(data.cibleId) &&
+        data.action is string && data.action.size() > 0 && data.action.size() <= 64 &&
+        data.raison is string && data.raison.size() > 0 && data.raison.size() <= 300 &&
+        data.ancienMontant is number &&
+        data.nouveauMontant is number &&
+        data.auteurUid is string && data.auteurUid.size() > 0 && data.auteurUid.size() <= 128 &&
+        data.auteurEmail is string && data.auteurEmail.size() > 0 && data.auteurEmail.size() <= 160 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAgentPOS(data, posId, agentId) {
+      return data.keys().hasAll([
+          'id', 'posId', 'nomComplet', 'fonction', 'telephone', 'actif', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'posId', 'nomComplet', 'fonction', 'telephone', 'photoUrl', 'actif', 'createdBy', 'gerantEmail', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == agentId &&
+        data.posId == posId &&
+        data.nomComplet is string && data.nomComplet.size() > 0 && data.nomComplet.size() <= 140 &&
+        isValidAgentFonction(data.fonction) &&
+        data.telephone is string && data.telephone.size() > 0 && data.telephone.size() <= 40 &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 2000)) &&
+        data.actif is bool &&
+        data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128 &&
+        (!('gerantEmail' in data) || (data.gerantEmail is string && data.gerantEmail.size() <= 160)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPointagePOS(data, posId, pointageId) {
+      return data.keys().hasAll([
+          'id', 'posId', 'posNom', 'agentId', 'agentNom', 'fonction',
+          'dateKey', 'heureKinshasa', 'timestampMs', 'enRetard',
+          'lat', 'lng', 'statut', 'messagePointage', 'whatsappNotified', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'posId', 'posNom', 'agentId', 'agentNom', 'fonction',
+          'dateKey', 'heureKinshasa', 'timestampMs', 'enRetard',
+          'lat', 'lng', 'accuracy', 'googleMapsUrl', 'statut', 'messagePointage', 'whatsappNotified', 'createdAt'
+        ]) &&
+        data.id == pointageId &&
+        data.posId == posId &&
+        data.posNom is string && data.posNom.size() > 0 && data.posNom.size() <= 120 &&
+        data.agentId is string && isValidId(data.agentId) &&
+        data.agentNom is string && data.agentNom.size() > 0 && data.agentNom.size() <= 140 &&
+        data.fonction is string && data.fonction.size() > 0 && data.fonction.size() <= 80 &&
+        isValidDateKey(data.dateKey) &&
+        data.heureKinshasa is string && data.heureKinshasa.size() > 0 && data.heureKinshasa.size() <= 16 &&
+        data.timestampMs is number && data.timestampMs > 0 &&
+        data.enRetard is bool &&
+        data.lat is number && data.lat >= -90 && data.lat <= 90 &&
+        data.lng is number && data.lng >= -180 && data.lng <= 180 &&
+        (!('accuracy' in data) || (data.accuracy is number && data.accuracy >= 0)) &&
+        (!('googleMapsUrl' in data) || (data.googleMapsUrl is string && data.googleMapsUrl.size() <= 500)) &&
+        data.statut is string && (data.statut == "À l'heure" || data.statut == 'Retard (> 08:00)') &&
+        data.messagePointage is string && data.messagePointage.size() > 0 && data.messagePointage.size() <= 1200 &&
+        data.whatsappNotified is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidNotificationWhatsApp(data, notificationId) {
+      return data.keys().hasAll([
+          'id', 'posId', 'posNom', 'agentId', 'agentNom', 'pointageId',
+          'destinataire', 'message', 'waMeUrl', 'statut', 'dateKey', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'posId', 'posNom', 'agentId', 'agentNom', 'pointageId',
+          'destinataire', 'message', 'waMeUrl', 'statut', 'dateKey', 'createdAt'
+        ]) &&
+        data.id == notificationId &&
+        data.posId is string && isValidId(data.posId) &&
+        data.posNom is string && data.posNom.size() > 0 && data.posNom.size() <= 120 &&
+        data.agentId is string && isValidId(data.agentId) &&
+        data.agentNom is string && data.agentNom.size() > 0 && data.agentNom.size() <= 140 &&
+        data.pointageId is string && isValidId(data.pointageId) &&
+        data.destinataire is string && data.destinataire.size() > 0 && data.destinataire.size() <= 40 &&
+        data.message is string && data.message.size() > 0 && data.message.size() <= 1400 &&
+        data.waMeUrl is string && data.waMeUrl.size() > 0 && data.waMeUrl.size() <= 2000 &&
+        data.statut is string && (data.statut == 'a_envoyer' || data.statut == 'envoye' || data.statut == 'echec') &&
+        isValidDateKey(data.dateKey) &&
+        data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+    match /users/{uid} {
+      allow get: if isVerifiedUser() && isValidId(uid) && (isCeo() || request.auth.uid == uid);
+      allow list: if isBootstrappedCeo();
+      allow create: if isVerifiedUser() && isValidId(uid) && isValidUserProfile(incoming(), uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isCeo() || (
+            request.auth.uid == uid &&
+            incoming().role == 'CEO' &&
+            isBootstrappedCeo()
+          )
+        );
+      allow update: if isCeo() && isValidId(uid) && isValidUserProfile(incoming(), uid) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['role', 'posId', 'typeActivite', 'displayName', 'updatedAt']);
+      allow delete: if isCeo() && isValidId(uid);
+    }
+
+    match /entreprises/{entrepriseId} {
+      allow get: if isVerifiedUser() && isValidId(entrepriseId);
+      allow list: if isBootstrappedCeo();
+      allow create: if isCeo() && isValidId(entrepriseId) && isValidEntreprise(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if isCeo() && isValidId(entrepriseId) && isValidEntreprise(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['nom', 'telephones']);
+      allow delete: if false;
+
+      // Global Exchange Rate Configuration (CEO Only Writes; Verified Users Read)
+      match /config/{configId} {
+        allow get: if isVerifiedUser() && isValidId(entrepriseId) && isValidId(configId) && (isCeo() || hasUserDoc());
+        allow list: if isBootstrappedCeo();
+        allow create: if isCeo() && isValidId(entrepriseId) && isValidId(configId) &&
+          isValidTauxChangeConfig(incoming(), configId) &&
+          incoming().updatedAt == request.time;
+        allow update: if isCeo() && isValidId(entrepriseId) && isValidId(configId) &&
+          isValidTauxChangeConfig(incoming(), configId) &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'tauxFCpour1USD', 'dateDerniereModification', 'modifiePar', 'historique', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+
+      // Master Catalogue (CEO Only Writes; Verified Users Read)
+      match /catalogue/{articleId} {
+        allow get: if isVerifiedUser() && isValidId(entrepriseId) && isValidId(articleId);
+        allow list: if isBootstrappedCeo() || (isVerifiedUser() && resource.data.actif == true);
+        allow create: if isCeo() && isValidId(entrepriseId) && isValidId(articleId) &&
+          isValidCatalogueArticle(incoming(), articleId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isCeo() && isValidId(entrepriseId) && isValidId(articleId) &&
+          isValidCatalogueArticle(incoming(), articleId) &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['nom', 'categorie', 'typeActivite', 'prixVente', 'seuilAlerte', 'unite', 'isService', 'actif', 'updatedAt']);
+        allow delete: if isCeo() && isValidId(entrepriseId) && isValidId(articleId);
+      }
+
+      // Isolated Point de Vente Workspace
+      match /pointsDeVente/{posId} {
+        allow get: if isValidId(entrepriseId) && isValidId(posId) && isPosAuthorized(posId);
+        allow list: if isBootstrappedCeo() || (isVerifiedUser() && resource.data.gerantEmail == request.auth.token.email);
+        allow create: if isCeo() && isValidId(entrepriseId) && isValidId(posId) &&
+          isValidPointDeVente(incoming(), posId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isPosAuthorized(posId) && isValidId(entrepriseId) && isValidId(posId) &&
+          isValidPointDeVente(incoming(), posId) &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            (isCeo() && incoming().diff(existing()).affectedKeys().hasOnly([
+              'nom', 'adresse', 'telephone', 'photoUrl', 'lat', 'lng', 'gpsAccuracy', 'googleMapsUrl',
+              'gerantUsername', 'gerantEmail', 'actif', 'catalogueConfigured', 'updatedAt'
+            ])) ||
+            (isGerantOf(posId) && incoming().diff(existing()).affectedKeys().hasOnly([
+              'lat', 'lng', 'gpsAccuracy', 'googleMapsUrl', 'updatedAt'
+            ]))
+          );
+        allow delete: if isCeo() && isValidId(entrepriseId) && isValidId(posId);
+
+        // Split Collection for Manager Password Hashes (CEO Only)
+        match /private/{credId} {
+          allow get: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidId(credId);
+          allow list: if isBootstrappedCeo();
+          allow create: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidId(credId) &&
+            posExists(entrepriseId, posId) &&
+            isValidPosCredentials(incoming(), posId) &&
+            incoming().updatedAt == request.time;
+          allow update: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidId(credId) &&
+            isValidPosCredentials(incoming(), posId) &&
+            incoming().updatedAt == request.time;
+          allow delete: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidId(credId);
+        }
+
+        // V4.1 Free-Form Articles & Variants Matrix per POS
+        match /articles/{articleId} {
+          allow get: if isValidId(entrepriseId) && isValidId(posId) && isValidId(articleId) && isPosAuthorized(posId);
+          allow list: if isBootstrappedCeo() || (isVerifiedUser() && resource.data.gerantEmail == request.auth.token.email);
+          allow create: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidId(articleId) &&
+            posExists(entrepriseId, posId) &&
+            isValidArticleVariantPOS(incoming(), posId, articleId) &&
+            incoming().createdBy == request.auth.uid &&
+            incoming().createdAt == request.time &&
+            incoming().updatedAt == request.time;
+          allow update: if isPosAuthorized(posId) && isValidId(entrepriseId) && isValidId(posId) && isValidId(articleId) &&
+            isValidArticleVariantPOS(incoming(), posId, articleId) &&
+            incoming().createdBy == existing().createdBy &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time && (
+              (isCeo() && incoming().diff(existing()).affectedKeys().hasOnly([
+                'nomArticleLibre', 'categorie', 'description', 'photoPrincipaleUrl',
+                'variants', 'stockTotalInitial', 'stockTotalRestant', 'seuilAlerte', 'actif', 'gerantEmail', 'updatedAt'
+              ])) ||
+              (isGerantOf(posId) &&
+                incoming().stockTotalRestant <= existing().stockTotalRestant &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['variants', 'stockTotalRestant', 'updatedAt']))
+            );
+          allow delete: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidId(articleId);
+        }
+
+        // V4.1 Salon Tariffs Grid per POS (CEO Only Writes; POS Authorized Reads)
+        match /servicesTarifaires/{serviceId} {
+          allow get: if isValidId(entrepriseId) && isValidId(posId) && isValidId(serviceId) && isPosAuthorized(posId);
+          allow list: if isBootstrappedCeo() || (isVerifiedUser() && resource.data.gerantEmail == request.auth.token.email);
+          allow create: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidId(serviceId) &&
+            posExists(entrepriseId, posId) &&
+            isValidServiceTarifaire(incoming(), posId, serviceId) &&
+            incoming().createdBy == request.auth.uid &&
+            incoming().createdAt == request.time &&
+            incoming().updatedAt == request.time;
+          allow update: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidId(serviceId) &&
+            isValidServiceTarifaire(incoming(), posId, serviceId) &&
+            incoming().createdBy == existing().createdBy &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['categorie', 'nomService', 'prixStandard', 'actif', 'gerantEmail', 'updatedAt']);
+          allow delete: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidId(serviceId);
+        }
+
+        // V4.1/V4.3 Salon Service Sales (Immutable for Gerant)
+        match /ventesServices/{venteId} {
+          allow get: if isValidId(entrepriseId) && isValidId(posId) && isValidId(venteId) && isPosAuthorized(posId);
+          allow list: if isBootstrappedCeo() || (isVerifiedUser() && (resource.data.createdBy == request.auth.uid || resource.data.gerantEmail == request.auth.token.email));
+          allow create: if isPosAuthorized(posId) && isValidId(entrepriseId) && isValidId(posId) && isValidId(venteId) &&
+            posExists(entrepriseId, posId) &&
+            isValidVenteService(incoming(), posId, venteId) &&
+            incoming().statut == 'VALIDE' &&
+            incoming().createdBy == request.auth.uid &&
+            incoming().createdAt == request.time &&
+            incoming().updatedAt == request.time;
+          allow update: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidId(venteId) &&
+            isValidVenteService(incoming(), posId, venteId) &&
+            incoming().createdBy == existing().createdBy &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'montantPaye', 'montantSaisi', 'deviseSaisie', 'tauxUtilise', 'montantEquivFC', 'montantEquivUSD',
+              'statut', 'clientNom', 'updatedAt'
+            ]);
+          allow delete: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidId(venteId);
+        }
+
+        // V4.1 Consumables & Unit Charges per Salon POS
+        match /consommables/{consommableId} {
+          allow get: if isValidId(entrepriseId) && isValidId(posId) && isValidId(consommableId) && isPosAuthorized(posId);
+          allow list: if isBootstrappedCeo() || (isVerifiedUser() && resource.data.gerantEmail == request.auth.token.email);
+          allow create: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidId(consommableId) &&
+            posExists(entrepriseId, posId) &&
+            isValidConsommable(incoming(), posId, consommableId) &&
+            incoming().createdBy == request.auth.uid &&
+            incoming().createdAt == request.time &&
+            incoming().updatedAt == request.time;
+          allow update: if isPosAuthorized(posId) && isValidId(entrepriseId) && isValidId(posId) && isValidId(consommableId) &&
+            isValidConsommable(incoming(), posId, consommableId) &&
+            incoming().createdBy == existing().createdBy &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time && (
+              (isCeo() && incoming().diff(existing()).affectedKeys().hasOnly([
+                'nom', 'nomGenerique', 'marque', 'unite', 'dateEntree',
+                'quantiteStockInitiale', 'quantiteStockRestante', 'seuilAlerte', 'estPourVente', 'prixVente', 'actif', 'gerantEmail', 'updatedAt'
+              ])) ||
+              (isGerantOf(posId) &&
+                incoming().quantiteStockRestante <= existing().quantiteStockRestante &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['quantiteStockRestante', 'updatedAt']))
+            );
+          allow delete: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidId(consommableId);
+        }
+
+        // Real-Time Stock per POS
+        match /stocks/{articleId} {
+          allow get: if isValidId(entrepriseId) && isValidId(posId) && isValidId(articleId) && isPosAuthorized(posId);
+          allow list: if isBootstrappedCeo() || (isVerifiedUser() && resource.data.gerantEmail == request.auth.token.email);
+          allow create: if isPosAuthorized(posId) && isValidId(entrepriseId) && isValidId(posId) && isValidId(articleId) &&
+            posExists(entrepriseId, posId) &&
+            isValidStockItem(incoming(), posId, articleId) &&
+            incoming().updatedAt == request.time;
+          allow update: if isPosAuthorized(posId) && isValidId(entrepriseId) && isValidId(posId) && isValidId(articleId) &&
+            isValidStockItem(incoming(), posId, articleId) &&
+            incoming().updatedAt == request.time && (
+              isCeo() ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['totalEntrees', 'totalVentes', 'stockRestant', 'prixAchatDernier', 'updatedAt'])
+            );
+          allow delete: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidId(articleId);
+        }
+
+        // Stock Entries (Append-only for Gerant)
+        match /entreesStock/{entreeId} {
+          allow get: if isValidId(entrepriseId) && isValidId(posId) && isValidId(entreeId) && isPosAuthorized(posId);
+          allow list: if isBootstrappedCeo() || (isVerifiedUser() && (resource.data.createdBy == request.auth.uid || resource.data.gerantEmail == request.auth.token.email));
+          allow create: if isPosAuthorized(posId) && isValidId(entrepriseId) && isValidId(posId) && isValidId(entreeId) &&
+            posExists(entrepriseId, posId) &&
+            isValidEntreeStock(incoming(), posId, entreeId) &&
+            incoming().createdBy == request.auth.uid &&
+            incoming().createdAt == request.time;
+          allow update, delete: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidId(entreeId);
+        }
+
+        // Sales (Immutable for Gerant; CEO can correct with audit trail)
+        match /ventes/{venteId} {
+          allow get: if isValidId(entrepriseId) && isValidId(posId) && isValidId(venteId) && isPosAuthorized(posId);
+          allow list: if isBootstrappedCeo() || (isVerifiedUser() && (resource.data.createdBy == request.auth.uid || resource.data.gerantEmail == request.auth.token.email));
+          allow create: if isPosAuthorized(posId) && isValidId(entrepriseId) && isValidId(posId) && isValidId(venteId) &&
+            posExists(entrepriseId, posId) &&
+            isValidVente(incoming(), posId, venteId) &&
+            incoming().statut == 'VALIDE' &&
+            incoming().createdBy == request.auth.uid &&
+            incoming().createdAt == request.time &&
+            incoming().updatedAt == request.time;
+          allow update: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidId(venteId) &&
+            isValidVente(incoming(), posId, venteId) &&
+            incoming().createdBy == existing().createdBy &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'quantite', 'prixUnitaire', 'montantTotal', 'montantPaye', 'monnaieRendueFC', 'monnaieRendueUSD',
+              'montantSaisi', 'deviseSaisie', 'tauxUtilise', 'montantEquivFC', 'montantEquivUSD',
+              'statut', 'clientNom', 'updatedAt'
+            ]);
+          allow delete: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidId(venteId);
+        }
+
+        // Expenses (Immutable for Gerant; CEO can correct)
+        match /depenses/{depenseId} {
+          allow get: if isValidId(entrepriseId) && isValidId(posId) && isValidId(depenseId) && isPosAuthorized(posId);
+          allow list: if isBootstrappedCeo() || (isVerifiedUser() && (resource.data.createdBy == request.auth.uid || resource.data.gerantEmail == request.auth.token.email));
+          allow create: if isPosAuthorized(posId) && isValidId(entrepriseId) && isValidId(posId) && isValidId(depenseId) &&
+            posExists(entrepriseId, posId) &&
+            isValidDepense(incoming(), posId, depenseId) &&
+            incoming().statut == 'VALIDE' &&
+            incoming().createdBy == request.auth.uid &&
+            incoming().createdAt == request.time &&
+            incoming().updatedAt == request.time;
+          allow update: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidId(depenseId) &&
+            isValidDepense(incoming(), posId, depenseId) &&
+            incoming().createdBy == existing().createdBy &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['libelle', 'montant', 'categorie', 'statut', 'updatedAt']);
+          allow delete: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidId(depenseId);
+        }
+
+        // Factures (Immutable for Gerant)
+        match /factures/{factureId} {
+          allow get: if isValidId(entrepriseId) && isValidId(posId) && isValidId(factureId) && isPosAuthorized(posId);
+          allow list: if isBootstrappedCeo() || (isVerifiedUser() && (resource.data.createdBy == request.auth.uid || resource.data.gerantEmail == request.auth.token.email));
+          allow create: if isPosAuthorized(posId) && isValidId(entrepriseId) && isValidId(posId) && isValidId(factureId) &&
+            posExists(entrepriseId, posId) &&
+            isValidFacture(incoming(), posId, factureId) &&
+            incoming().createdBy == request.auth.uid &&
+            incoming().createdAt == request.time;
+          allow update, delete: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidId(factureId);
+        }
+
+        // Daily Rollover Snapshots (CEO ONLY - Hidden from Gerants)
+        match /clotures/{dateKey} {
+          allow get: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidDateKey(dateKey);
+          allow list: if isBootstrappedCeo();
+          allow create: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidDateKey(dateKey) &&
+            posExists(entrepriseId, posId) &&
+            isValidCloture(incoming(), posId, dateKey) &&
+            incoming().createdAt == request.time;
+          allow update, delete: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidDateKey(dateKey);
+        }
+
+        // V5.0 Team Agents per POS (CEO Only Writes; POS Authorized Reads)
+        match /agents/{agentId} {
+          allow get: if isValidId(entrepriseId) && isValidId(posId) && isValidId(agentId) && isPosAuthorized(posId);
+          allow list: if isBootstrappedCeo() || (isVerifiedUser() && resource.data.gerantEmail == request.auth.token.email);
+          allow create: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidId(agentId) &&
+            posExists(entrepriseId, posId) &&
+            isValidAgentPOS(incoming(), posId, agentId) &&
+            incoming().createdBy == request.auth.uid &&
+            incoming().createdAt == request.time &&
+            incoming().updatedAt == request.time;
+          allow update: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidId(agentId) &&
+            isValidAgentPOS(incoming(), posId, agentId) &&
+            incoming().createdBy == existing().createdBy &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['nomComplet', 'fonction', 'telephone', 'photoUrl', 'actif', 'gerantEmail', 'updatedAt']);
+          allow delete: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidId(agentId);
+        }
+
+        // V5.0 QR Attendance Check-ins per POS (CEO Writes/Lists; POS Authorized Gets)
+        match /pointages/{pointageId} {
+          allow get: if isValidId(entrepriseId) && isValidId(posId) && isValidId(pointageId) && isPosAuthorized(posId);
+          allow list: if isBootstrappedCeo();
+          allow create: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidId(pointageId) &&
+            posExists(entrepriseId, posId) &&
+            isValidPointagePOS(incoming(), posId, pointageId) &&
+            incoming().createdAt == request.time;
+          allow update, delete: if isCeo() && isValidId(entrepriseId) && isValidId(posId) && isValidId(pointageId);
+        }
+      }
+    }
+
+    // One-Click Installation Invitations (CEO managed; single-use)
+    match /invitations/{inviteId} {
+      allow get: if isValidId(inviteId) && (isCeo() || (isVerifiedUser() && resource.data.used == false && resource.data.revoked == false));
+      allow list: if isBootstrappedCeo();
+      allow create: if isCeo() && isValidId(inviteId) && isValidInvitation(incoming(), inviteId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(inviteId) && isValidInvitation(incoming(), inviteId) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isCeo() && incoming().diff(existing()).affectedKeys().hasOnly(['revoked', 'used', 'updatedAt'])) ||
+          (isVerifiedUser() && existing().used == false && existing().revoked == false &&
+            incoming().used == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['used', 'updatedAt']))
+        );
+      allow delete: if isCeo() && isValidId(inviteId);
+    }
+
+    // Immutable Correction Logs (CEO Only)
+    match /logs_corrections/{logId} {
+      allow get: if isCeo() && isValidId(logId);
+      allow list: if isBootstrappedCeo();
+      allow create: if isCeo() && isValidId(logId) && isValidLogCorrection(incoming(), logId) &&
+        incoming().auteurUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // V5.0 WhatsApp CEO Attendance Notifications (CEO Only)
+    match /notificationsWhatsApp/{notificationId} {
+      allow get: if isCeo() && isValidId(notificationId);
+      allow list: if isBootstrappedCeo();
+      allow create: if isCeo() && isValidId(notificationId) && isValidNotificationWhatsApp(incoming(), notificationId) &&
+        incoming().createdAt == request.time;
+      allow update: if isCeo() && isValidId(notificationId) && isValidNotificationWhatsApp(incoming(), notificationId) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['statut']);
+      allow delete: if isCeo() && isValidId(notificationId);
+    }
+  }
+}

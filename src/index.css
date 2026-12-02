@@ -1,0 +1,300 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Editorial New", "Canela", "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+  --color-obsidian: #050505;
+  --color-champagne: #D4AF37;
+  --color-paper: #F5F3EF;
+  --color-ivory: #FAF7F2;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: #050505;
+    color: #FAF7F2;
+    overflow-x: hidden;
+  }
+
+  h1,
+  h2,
+  .font-display {
+    font-family: var(--font-display);
+    font-weight: 200;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@keyframes jlkSpinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes jlkSpinReverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes jlkPulseGold {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 8px rgba(212, 175, 55, 0.35), 0 0 18px rgba(212, 175, 55, 0.25);
+  }
+  50% {
+    transform: scale(1.022);
+    box-shadow: 0 0 20px #D4AF37, 0 0 42px rgba(212, 175, 55, 0.42);
+  }
+}
+
+@keyframes jlkMarquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes jlkScrollRight {
+  0% {
+    transform: translateX(-50%);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@keyframes jlkScrollLeft {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes jlkScrollDiagonal {
+  0% {
+    transform: translate3d(-25%, -25%, 0) rotate(-45deg);
+  }
+  100% {
+    transform: translate3d(0%, 0%, 0) rotate(-45deg);
+  }
+}
+
+@keyframes jlkScrollDown {
+  0% {
+    transform: translateY(-50%);
+  }
+  100% {
+    transform: translateY(0%);
+  }
+}
+
+.jlk-spin-slow {
+  animation: jlkSpinSlow 42s linear infinite;
+}
+
+.jlk-spin-reverse {
+  animation: jlkSpinReverse 64s linear infinite;
+}
+
+.jlk-pulse-gold {
+  animation: jlkPulseGold 2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.jlk-marquee-track {
+  animation: jlkMarquee 36s linear infinite;
+}
+
+.jlk-bg-scroll-right {
+  animation: jlkScrollRight 90s linear infinite;
+}
+
+.jlk-bg-scroll-left {
+  animation: jlkScrollLeft 105s linear infinite;
+}
+
+.jlk-bg-scroll-diagonal {
+  animation: jlkScrollDiagonal 120s linear infinite;
+}
+
+.jlk-bg-scroll-down {
+  animation: jlkScrollDown 115s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jlk-spin-slow,
+  .jlk-spin-reverse,
+  .jlk-pulse-gold,
+  .jlk-marquee-track,
+  .jlk-bg-scroll-right,
+  .jlk-bg-scroll-left,
+  .jlk-bg-scroll-diagonal,
+  .jlk-bg-scroll-down {
+    animation: none !important;
+  }
+}
+
+/* Quiet Luxury 2.0 Matte Obsidian Surface (Zero blurred glass) */
+.jlk-card {
+  background: #050505;
+  box-shadow: 0 4px 24px rgba(212, 175, 55, 0.08);
+  border: 0.5px solid rgba(212, 175, 55, 0.2);
+  transition:
+    border-color 400ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 400ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 400ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.jlk-card-accent {
+  background: #050505;
+  box-shadow: 0 4px 24px rgba(212, 175, 55, 0.1);
+  border: 1px solid rgba(212, 175, 55, 0.42);
+  transition:
+    border-color 400ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 400ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 400ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.jlk-gold-btn {
+  background: linear-gradient(135deg, #D4AF37 0%, #E7C766 55%, #B89122 100%);
+  color: #050505;
+  transition:
+    transform 400ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 400ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 400ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.jlk-gold-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 20px rgba(212, 175, 55, 0.28);
+}
+
+.jlk-gold-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+@media print {
+  @page {
+    size: auto;
+    margin: 0;
+  }
+
+  html,
+  body {
+    background: #FFFFFF !important;
+    color: #050505 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .facture-a5 {
+    width: 148mm !important;
+    max-width: 148mm !important;
+    margin: 0 auto !important;
+    padding: 5mm !important;
+    background: #F5F3EF !important;
+    color: #050505 !important;
+  }
+
+  .ticket-80mm {
+    width: 72mm !important;
+    max-width: 72mm !important;
+    font-size: 8pt !important;
+    line-height: 1.2 !important;
+    padding: 2mm !important;
+    margin: 0 auto !important;
+    font-family: "Inter", sans-serif !important;
+    background: #FFFFFF !important;
+    color: #050505 !important;
+  }
+
+  .ticket-58mm {
+    width: 48mm !important;
+    max-width: 48mm !important;
+    font-size: 8pt !important;
+    line-height: 1.2 !important;
+    padding: 2mm !important;
+    margin: 0 auto !important;
+    font-family: "Inter", sans-serif !important;
+    background: #FFFFFF !important;
+    color: #050505 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}
+
+/* Bloomberg Noir & Or Leaflet Heatmap Styles (No inline CSS needed) */
+.jlk-leaflet-dark {
+  width: 100%;
+  height: 320px;
+  background-color: #0A0A0A;
+  z-index: 1;
+}
+
+.jlk-leaflet-dark .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(95%) sepia(24%);
+}
+
+.jlk-leaflet-dark .leaflet-control-attribution {
+  background: rgba(10, 10, 10, 0.78) !important;
+  color: rgba(250, 247, 242, 0.65) !important;
+  font-size: 9px !important;
+}
+
+.jlk-leaflet-dark .leaflet-control-attribution a {
+  color: #D4AF37 !important;
+}
+
+.jlk-map-flash-badge {
+  background: transparent;
+  border: none;
+}
+
+@keyframes jlkHeatmapPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(212, 175, 55, 0.65);
+  }
+  50% {
+    box-shadow: 0 0 24px 4px rgba(212, 175, 55, 0.85);
+  }
+}
+
+@keyframes jlkHeatmapSvgPulse {
+  0%, 100% {
+    stroke-opacity: 1;
+    fill-opacity: 0.9;
+    stroke-width: 3px;
+  }
+  50% {
+    stroke-opacity: 0.25;
+    fill-opacity: 0.2;
+    stroke-width: 8px;
+  }
+}
+
+.jlk-heatmap-pulse {
+  animation: jlkHeatmapPulse 0.9s ease-in-out infinite;
+}
+
+path.jlk-heatmap-pulse {
+  animation: jlkHeatmapSvgPulse 0.55s ease-in-out infinite;
+}

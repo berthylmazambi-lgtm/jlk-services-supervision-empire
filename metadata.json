@@ -1,0 +1,6 @@
+{
+  "name": "JLK Services — Supervision Empire",
+  "description": "Application CEO de supervision temps réel multi-points de vente pour JLK Services (Salon de Coiffure & Habillement), Kinshasa RDC.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
